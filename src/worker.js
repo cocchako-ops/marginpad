@@ -32477,6 +32477,18 @@ export default {
       let ok = false, desc = ''; try { const r = await fetch('https://api.telegram.org/bot' + env.TELEGRAM_TOKEN + '/setChatPhoto', { method: 'POST', body: fd }); const j = await r.json(); ok = !!j.ok; desc = j.description || ''; } catch (e) { desc = String(e); }
       return new Response(JSON.stringify({ ok, error: ok ? undefined : (desc || 'failed') }), { headers: jh });
     }
+    if (url.pathname === '/api/admin/tgfile' && request.method === 'POST' && isAdminKey(env, adminKeyFrom(request, url))) { // 2026-11-26: send a FILE to the owner's own Telegram chat (a document the owner wants in hand - a PDF, a sheet). Admin key only, admin chat only: never a channel, never a member.
+      const jh = { 'content-type': 'application/json' };
+      if (!env.TELEGRAM_TOKEN || !env.TG_ADMIN_CHAT) return new Response(JSON.stringify({ error: 'no_bot' }), { status: 503, headers: jh });
+      let b = {}; try { b = await request.json(); } catch (e) {}
+      const name = String(b.name || 'file.bin').replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+      const b64 = String(b.b64 || ''); if (!b64 || b64.length > 40 * 1024 * 1024) return new Response(JSON.stringify({ error: 'bad_file' }), { status: 400, headers: jh });
+      let bytes; try { const bin = atob(b64); bytes = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i); } catch (e) { return new Response(JSON.stringify({ error: 'bad_b64' }), { status: 400, headers: jh }); }
+      const fd = new FormData(); fd.append('chat_id', String(env.TG_ADMIN_CHAT)); fd.append('document', new Blob([bytes], { type: String(b.type || 'application/octet-stream').slice(0, 80) }), name);
+      if (b.caption) fd.append('caption', String(b.caption).slice(0, 1000));
+      let ok = false, desc = ''; try { const r = await fetch('https://api.telegram.org/bot' + env.TELEGRAM_TOKEN + '/sendDocument', { method: 'POST', body: fd }); const j = await r.json(); ok = !!j.ok; desc = j.description || ''; } catch (e) { desc = String(e); }
+      return new Response(JSON.stringify({ ok, name, bytes: bytes.length, error: ok ? undefined : (desc || 'send_failed') }), { headers: jh });
+    }
     if (url.pathname === '/api/admin/broadcast' && (await adminCookieOk(request, env))) { // owner posts an announcement to the Telegram channel from the admin panel
       const jh = { 'content-type': 'application/json' };
       if (!env.TELEGRAM_TOKEN) return new Response(JSON.stringify({ error: 'no_bot' }), { status: 503, headers: jh });
