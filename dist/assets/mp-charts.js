@@ -1071,8 +1071,20 @@ window.__mpWsSeen=window.__mpWsSeen||{};window.__mpPQ=window.__mpPQ||function(ct
         it.title=__esT_mpcharts("weDoNotRecordLiquidationsF",'We do not record liquidations for this market, so this indicator has nothing to show here. It works on BTC, ETH, SOL, XRP, DOGE, BNB, ADA, LINK, AVAX and LTC.');}
       else{if(tag)tag.remove();if(!it.classList.contains('locked'))it.title=(ITIPS[k]||'');}
     });}
+  /* The menu is built ONCE, often before /api/ind/access has answered, so a paying member kept reading "LOCKED" on
+     indicators that worked (Sukma, 2026-12-01: paid 04:34, the menu still said LOCKED at 15:31). Every open re-reads
+     the standing and redraws the lock marks in both directions. */
+  function syncIndLocks(){if(!indMenuEl)return;var lk=!indAllowed();
+    Array.prototype.forEach.call(indMenuEl.querySelectorAll('.cwin-ind-item'),function(it){var k=it.getAttribute('data-ind');if(!MP_INDS[k])return;
+      if(it.classList.contains('locked')===lk)return;it.classList.toggle('locked',lk);
+      var lbl=it.querySelector('.cwin-ind-it-lbl');if(!lbl)return;lbl.style.opacity=lk?'.5':'';
+      var tag=lbl.querySelector('[data-locked]');if(!tag){Array.prototype.forEach.call(lbl.querySelectorAll('b'),function(b){if(!b.hasAttribute('data-nodata'))tag=b;/* never match on the word: the DOM i18n layer has already turned LOCKED into TERKUNCI etc. */});}
+      if(lk){if(!tag){tag=document.createElement('b');tag.setAttribute('data-locked','1');tag.style.cssText='color:#5c6b84;font-weight:400;font-size:9.5px;letter-spacing:.05em';tag.textContent='LOCKED';lbl.appendChild(tag);}
+        it.title=__esT_mpcharts("lockedU2014MarginpadExclus",'Locked — MarginPad exclusive. Ask us to unlock it for your account.');}
+      else{if(tag)tag.remove();it.title=(ITIPS[k]||'');}
+    });}
   function openIndMenu(w,btn){
-    if(!indMenuEl)buildIndMenu();reflectCmp(w);
+    if(!indMenuEl)buildIndMenu();syncIndLocks();reflectCmp(w);
     if(indMenuW===w&&!indMenuEl.hidden){indMenuEl.hidden=true;return;}
     indMenuW=w;markNoData(w);
     Array.prototype.forEach.call(indMenuEl.querySelectorAll('.cwin-ind-item'),function(it){it.classList.toggle('on',!!w.inds[it.getAttribute('data-ind')]);});
@@ -4202,7 +4214,7 @@ try{var _wr=w&&w.el&&w.el.getBoundingClientRect();if(_wr&&_wr.height>0){aiEl.sty
     document.addEventListener('visibilitychange',function(){if(!document.hidden&&mw.candle&&!mw.dead)loadData(mw,false);});
     window.addEventListener('storage',updMT);
   }
-  window.mpCharts={ refit:function(){refitWins();}, activate:function(){ if(built)return; built=true; try{var _reInd=function(){fetchIndAccess(function(){try{for(var _i=0;_i<wins.length;_i++)applyInds(wins[_i]);}catch(e){}try{if(window.__mpMfcReapply)window.__mpMfcReapply();}catch(e2){}});};fetchIndAccess(function(){try{for(var _i=0;_i<wins.length;_i++)applyInds(wins[_i]);}catch(e){}});window.addEventListener('mp-auth-change',_reInd);window.addEventListener('mp:xp',function(){try{if((window._mpPrem===true)!==indAllowed())_reInd();}catch(e){}});}catch(e){} /* Premium that lapsed WHILE a chart is open must strip the exclusive indicators without a reload: the 60s XP poll flips _mpPrem, and when it disagrees with the indicator gate we re-ask the server and re-draw (2026-10-23) */ setTimeout(function(){ if(isMobile()){buildMobileChart();return;} buildInitial(); if(/^\/charts\/?$/.test((location.pathname||'').replace(/^\/(es|pt|de|fr|id|ar)(?=\/|$)/,''))){try{var _rv=localStorage.getItem('mp_cws_rail');if(window.__mpCwsRail)window.__mpCwsRail(_rv==='full'?'full':'mini');else{document.body.classList.remove('cws-side-off');localStorage.setItem('mp_cws_side','1');}}catch(e){}} },40); }, // /charts lands with the workspace TOOLS side panel open (not Browse) - owner request
+  window.mpCharts={ refit:function(){refitWins();}, activate:function(){ if(built)return; built=true; try{var _reInd=function(){fetchIndAccess(function(){try{syncIndLocks();}catch(e){}try{for(var _i=0;_i<wins.length;_i++)applyInds(wins[_i]);}catch(e){}try{if(window.__mpMfcReapply)window.__mpMfcReapply();}catch(e2){}});};fetchIndAccess(function(){try{syncIndLocks();}catch(e){}try{for(var _i=0;_i<wins.length;_i++)applyInds(wins[_i]);}catch(e){}});window.addEventListener('mp-auth-change',_reInd);window.addEventListener('mp:xp',function(){try{if((window._mpPrem===true)!==indAllowed())_reInd();}catch(e){}});}catch(e){} /* Premium that lapsed WHILE a chart is open must strip the exclusive indicators without a reload: the 60s XP poll flips _mpPrem, and when it disagrees with the indicator gate we re-ask the server and re-draw (2026-10-23) */ setTimeout(function(){ if(isMobile()){buildMobileChart();return;} buildInitial(); if(/^\/charts\/?$/.test((location.pathname||'').replace(/^\/(es|pt|de|fr|id|ar)(?=\/|$)/,''))){try{var _rv=localStorage.getItem('mp_cws_rail');if(window.__mpCwsRail)window.__mpCwsRail(_rv==='full'?'full':'mini');else{document.body.classList.remove('cws-side-off');localStorage.setItem('mp_cws_side','1');}}catch(e){}} },40); }, // /charts lands with the workspace TOOLS side panel open (not Browse) - owner request
     setTheme:function(m){chTheme=(m==='light')?'light':'dark';try{localStorage.setItem('mp_ch_theme',chTheme);}catch(e){}applyTheme();},
     getTheme:function(){return chTheme;},
     wins:function(){return wins;},setTf:function(w,tf){return setWinTf(w,tf);},/* direct, un-gated timeframe setter for probes/backtests after the chip row became a dropdown (2026-10-15) */
