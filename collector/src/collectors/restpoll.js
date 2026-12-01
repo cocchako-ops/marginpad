@@ -59,7 +59,10 @@ export class GateLiqCollector extends RestPoller {
       for (const o of rows) {
         const m = /^([A-Z0-9]+)_USDT$/.exec(String(o.contract || '')); if (!m) continue;
         const px = +o.fill_price || +o.order_price; if (!(px > 0)) continue;
-        const qty = Math.abs(+o.size || +o.order_size || 0) * (this.mult[o.contract] || 1); if (!(qty > 0)) continue;
+        // what was really FILLED: order_size minus what is still `left` (2026-12-01; every row measured that day had left 0, so this
+        // changes nothing today - it stops a partly filled liquidation order ever being booked at its full size). size = the position.
+        const filled = Math.abs(+o.order_size || 0) - Math.abs(+o.left || 0);
+        const qty = (filled > 0 ? filled : Math.abs(+o.size || 0)) * (this.mult[o.contract] || 1); if (!(qty > 0)) continue;
         this.emit({ ts: (+o.time || 0) * 1000, exchange: 'gate', symbol: m[1], side: (+o.order_size || -1) < 0 ? 'long_liquidated' : 'short_liquidated', price: px, qty, notional: qty * px });
       }
       if (rows.length < 1000) break;

@@ -51,6 +51,16 @@ export function createApiServer({ storage, getStatus, bus, bookCols = [], tapeCo
   // Histogram source for the chart (aggregated; cache-friendly).
   // Every read below goes through storage.async - the reader worker thread - so a slow query costs the
   // request latency, never the exchange sockets on the main thread.
+  // one coin's last 24h split by exchange: [{e, l, sh, n, mx}] - every recorded row, no size floor (Big Liquidations readout)
+  app.get('/api/v1/liquidations/byex', async (req, res) => {
+    const symbol = String(req.query.symbol || 'BTC').toUpperCase();
+    if (!validSymbol(symbol)) return res.status(400).json({ error: 'bad_symbol' });
+    try {
+      const rows = await storage.async.liqByEx(symbol, Date.now() - 86400000);
+      res.set('Cache-Control', 'public, max-age=60');
+      res.json({ symbol, hours: 24, updatedAt: Date.now(), rows });
+    } catch (e) { log.error('byex failed', { e: String(e) }); res.status(500).json({ error: 'server' }); }
+  });
   app.get('/api/v1/liquidations/recent', async (req, res) => {
     const symbol = String(req.query.symbol || 'BTC').toUpperCase();
     if (!validSymbol(symbol)) return res.status(400).json({ error: 'bad_symbol' });

@@ -335,6 +335,12 @@ export function createSqliteStorage(path, opts = {}) {
     const big = db.prepare("SELECT exchange,symbol,side,notional FROM liquidations WHERE ts>=? AND notional>=1000 ORDER BY notional DESC LIMIT 1").get(sinceTs);
     return { bySym, byEx, tot, big: big || null };
   }
+  // ONE COIN, SPLIT BY EXCHANGE (2026-12-01, owner on the Big Liquidations indicator: "nema binance i ostalih"): the marks are the
+  // biggest single prints, and Binance publishes at most one liquidation per symbol per second, so a reader comparing the marks
+  // against what really happened had no way to see each venue's whole day. Every row counts here, not only those above a floor.
+  function liqByEx(symbol, since) { ensure();
+    return cached('liqByEx:' + symbol + ':' + hoursKey(since), 60000, () => db.prepare("SELECT exchange e, SUM(CASE WHEN side='long_liquidated' THEN notional ELSE 0 END) l, SUM(CASE WHEN side<>'long_liquidated' THEN notional ELSE 0 END) sh, COUNT(*) n, MAX(notional) mx FROM liquidations WHERE symbol=? AND ts>=? GROUP BY exchange ORDER BY (l+sh) DESC").all(String(symbol), since).map((r) => ({ e: r.e, l: Math.round(r.l || 0), sh: Math.round(r.sh || 0), n: r.n, mx: Math.round(r.mx || 0) })));
+  }
   function liqBySymbol(since) { ensure();
     return cached('liqBySym:' + hoursKey(since), 60000, () => db.prepare("SELECT symbol s, SUM(notional) liq, SUM(CASE WHEN side='long_liquidated' THEN notional ELSE 0 END) lng, COUNT(*) n FROM liquidations WHERE ts>=? GROUP BY symbol ORDER BY liq DESC LIMIT 300").all(since));
   }
@@ -402,7 +408,7 @@ export function createSqliteStorage(path, opts = {}) {
 
   return { migrate, insert, aggregateNew, histogram, series, live, feed, prune, stats,
     insertOi, latestOi, addCluster, decayClusters, consumeClusters, getClusters, pruneOi, pruneAgg,
-    saveOiSnap, oi24h, liqBySymbol, pulse, liqSum, exportDay, exportDs, exportGz,
+    saveOiSnap, oi24h, liqBySymbol, liqByEx, pulse, liqSum, exportDay, exportDs, exportGz,
     insertWhaleFills, insertWhalePos, pruneWhale, insertTapeMin, insertBookMin, pruneBookTape,
     insertCatalyst, pruneCatalyst, catalystRange, catalystCount, catalystTop, oiSeries, fundSeries, whaleFillsRange,
     saveState, loadState,
