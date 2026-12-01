@@ -29054,6 +29054,11 @@ export default {
         ts: Date.now(),
       }), { headers: jh3 });
     }
+    if (url.pathname === '/api/admin/nowpay' && (await adminCookieOk(request, env) || isAdminKey(env, adminKeyFrom(request, url)))) { // READ-ONLY (2026-12-01, owner: "odakle ostatak novca na nowpayments balansu"): one payment as NOWPayments itself reports it (pay_amount asked vs actually_paid), ?id=<payment_id>. Never moves money.
+      const pid = String(url.searchParams.get('id') || '').replace(/[^0-9]/g, '');
+      if (!pid || !env.NOWPAY_API_KEY) return new Response(JSON.stringify({ error: pid ? 'unconfigured' : 'id_required' }), { status: 400, headers: { 'content-type': 'application/json' } });
+      try { const r = await fetch('https://api.nowpayments.io/v1/payment/' + pid, { headers: { 'x-api-key': env.NOWPAY_API_KEY } }); return new Response(JSON.stringify({ status: r.status, body: await r.json().catch(() => null) }), { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e) }), { status: 502, headers: { 'content-type': 'application/json' } }); }
+    }
     if (url.pathname === '/api/admin/prempay' && (await adminCookieOk(request, env) || isAdminKey(env, adminKeyFrom(request, url)))) { // Premium payment book (2026-09-12): who paid, when, how much - every row from the ledger's prempay table, names resolved, totals by month and per payer. ?e2e=1 shows test rows; ?backfill=1 re-runs the import (idempotent).
       const jh2 = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
       const keyed = isAdminKey(env, adminKeyFrom(request, url));
