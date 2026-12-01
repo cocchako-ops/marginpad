@@ -71,13 +71,18 @@ export class GateLiqCollector extends RestPoller {
 }
 
 // HTX linear swaps - GET /linear-swap-api/v3/swap_liquidation_orders (public, `contract` REQUIRED). direction 'sell' = LONG
-// liquidated. `amount` is the coin quantity. Contracts from swap_contract_info (status 1), refreshed hourly; ~420 of them, so a
-// cycle is ~45 s and each window reaches back two minutes past its own start.
+// liquidated. Contracts from swap_contract_info (status 1), refreshed hourly; ~420 of them, so a cycle is ~45 s and each window
+// reaches back two minutes past its own start.
+// SIZE (2026-12-01): `volume` is CONTRACTS (BTC-USDT = 0.001 BTC each), `amount` is the coin quantity and `trade_turnover` is the
+// USDT value. From 2026-11-25 02:17 UTC HTX answers `amount: 0` on every row, and the old `+o.amount || +o.volume` fell through to
+// CONTRACTS - every HTX print was stored ~1000x too big ($4.3B of liquidations that never happened in a week, a $25M BTC "long"
+// that was $25k). The USDT turnover is what the exchange itself says the fill was worth, so it is read first; the coin quantity
+// is derived from it. Fallbacks: amount, then volume x contract_size. A row none of the three can size is dropped, never guessed.
 export class HtxLiqCollector extends RestPoller {
-  constructor(opts) { super('htx', { ...opts, intervalMs: 15000 }); this.since = Date.now() - 300000; this.list = []; this.listAt = 0; }
+  constructor(opts) { super('htx', { ...opts, intervalMs: 15000 }); this.since = Date.now() - 300000; this.list = []; this.listAt = 0; this.csize = {}; }
   async loadList() {
     if (this.listAt && Date.now() - this.listAt < 3600000) return;
-    try { const d = await this.getJson('https://api.hbdm.com/linear-swap-api/v1/swap_contract_info?business_type=swap'); const l = ((d && d.data) || []).filter(c => c.contract_status === 1 && /^[A-Z0-9]+-USDT$/.test(c.contract_code)).map(c => c.contract_code); if (l.length) { this.list = l; this.listAt = Date.now(); this.markets = l.length; } }
+    try { const d = await this.getJson('https://api.hbdm.com/linear-swap-api/v1/swap_contract_info?business_type=swap'); const all = (d && d.data) || []; for (const c of all) if (+c.contract_size > 0) this.csize[c.contract_code] = +c.contract_size; const l = all.filter(c => c.contract_status === 1 && /^[A-Z0-9]+-USDT$/.test(c.contract_code)).map(c => c.contract_code); if (l.length) { this.list = l; this.listAt = Date.now(); this.markets = l.length; } }
     catch (e) { log.warn('[htx] contract list failed', { e: String(e).slice(0, 120) }); }
     if (!this.list.length) this.list = this.symbols.map(s => s + '-USDT');
   }
@@ -91,8 +96,9 @@ export class HtxLiqCollector extends RestPoller {
       const sym = c.replace(/-USDT$/, '');
       for (const o of rows) {
         const px = +o.price; if (!(px > 0)) continue;
-        const qty = +o.amount || +o.volume || 0; if (!(qty > 0)) continue;
-        this.emit({ ts: +o.created_at || Date.now(), exchange: 'htx', symbol: sym, side: String(o.direction).toLowerCase() === 'sell' ? 'long_liquidated' : 'short_liquidated', price: px, qty, notional: qty * px });
+        const turn = +o.trade_turnover || 0, cs = this.csize[c] || 0;
+        const qty = turn > 0 ? turn / px : (+o.amount > 0 ? +o.amount : ((+o.volume > 0 && cs > 0) ? +o.volume * cs : 0)); if (!(qty > 0)) continue;
+        this.emit({ ts: +o.created_at || Date.now(), exchange: 'htx', symbol: sym, side: String(o.direction).toLowerCase() === 'sell' ? 'long_liquidated' : 'short_liquidated', price: px, qty, notional: turn > 0 ? turn : qty * px });
       }
     };
     // four at a time: one by one, 418 contracts took ~170 s a cycle (measured); public market endpoints allow far more than this
