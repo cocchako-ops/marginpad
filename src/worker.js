@@ -11889,17 +11889,17 @@ async function checkOpsAlerts(env) {
         }
       }
     } catch (e) {}
-    // WITHDRAWALS STALE ALARM (2026-08-16, support-driven): any payout pending >48h → one TG ping per day.
+    // WITHDRAWALS STALE ALARM (2026-08-16, support-driven; 7 days since 2026-12-01, the promise on /rewards): any payout pending >7 days → one TG ping per day.
     // Users were writing support tickets ("pending for 3 days") before the queue was noticed.
     try {
       const wr9 = await env.REWARDS.get(env.REWARDS.idFromName('ledger')).fetch(new Request('https://do/admin', { headers: { 'x-cfg': JSON.stringify(await rewardCfg(env)) } }));
       const ad9 = await wr9.json(); const pend9 = (ad9 && ad9.pending) || [];
-      const stale9 = pend9.filter(w => Date.now() - (+w.ts || 0) > 48 * 3600000);
+      const stale9 = pend9.filter(w => Date.now() - (+w.ts || 0) > 7 * 86400000);
       if (stale9.length) {
         const dk9 = 'alrt:wdstale:' + new Date().toISOString().slice(0, 10);
         if (!(await env.STATS.get(dk9))) {
           const old9 = Math.max(...stale9.map(w => Date.now() - (+w.ts || 0)));
-          await tgAdmin(env, 'WITHDRAWALS: ' + stale9.length + ' payout(s) pending >48h (oldest ~' + Math.round(old9 / 3600000) + 'h). Open mp-ops -> Withdrawals.');
+          await tgAdmin(env, 'WITHDRAWALS: ' + stale9.length + ' payout(s) pending >7 days (oldest ~' + (old9 / 86400000).toFixed(1) + ' days). Open mp-ops -> Withdrawals.');
           await env.STATS.put(dk9, '1', { expirationTtl: 172800 });
         }
       }
